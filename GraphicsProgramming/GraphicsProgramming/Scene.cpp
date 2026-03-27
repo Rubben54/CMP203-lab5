@@ -1,0 +1,370 @@
+#include "Scene.h"
+
+// Scene constructor, initilises OpenGL
+// You should add further variables to need initilised.
+Scene::Scene(Input *in)
+{
+	// Store pointer for input class
+	input = in;
+	initialiseOpenGL();
+
+	// Other OpenGL / render setting should be applied here.
+	glEnable(GL_TEXTURE_2D);
+	glTexEnvf(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+
+	myTexture = SOIL_load_OGL_texture(
+		"gfx/cratearrow.png",
+		SOIL_LOAD_AUTO,
+		SOIL_CREATE_NEW_ID,
+		SOIL_FLAG_MIPMAPS | SOIL_FLAG_NTSC_SAFE_RGB | SOIL_FLAG_COMPRESS_TO_DXT);
+
+	glBindTexture(GL_TEXTURE_2D, myTexture);
+
+	myTexture2 = SOIL_load_OGL_texture(
+		"gfx/grass.png",
+		SOIL_LOAD_AUTO,
+		SOIL_CREATE_NEW_ID,
+		SOIL_FLAG_MIPMAPS | SOIL_FLAG_NTSC_SAFE_RGB | SOIL_FLAG_COMPRESS_TO_DXT);
+
+	glBindTexture(GL_TEXTURE_2D, myTexture2);
+
+	blueRedTexture = SOIL_load_OGL_texture(
+		"gfx/bluered.png",
+		SOIL_LOAD_AUTO,
+		SOIL_CREATE_NEW_ID,
+		SOIL_FLAG_MIPMAPS | SOIL_FLAG_NTSC_SAFE_RGB | SOIL_FLAG_COMPRESS_TO_DXT);
+
+	glBindTexture(GL_TEXTURE_2D, blueRedTexture);
+
+
+	// Initialise scene variables
+	
+}
+
+void Scene::handleInput(float dt)
+{
+	// Handle user input
+	if (input->isKeyDown('1')) {
+		filterMode = 0; // Point
+		input->setKeyUp('1');
+	}
+	if (input->isKeyDown('2')) {
+		filterMode = 1; // Bilinear
+		input->setKeyUp('2');
+	}
+	if (input->isKeyDown('3')) {
+		filterMode = 2; // Trilinear
+		input->setKeyUp('3');
+	}
+}
+
+void Scene::update(float dt)
+{
+	// update scene related variables.
+	angle += 50.f * dt;
+
+	// Calculate FPS for output
+	calculateFPS();
+}
+
+void Scene::render() {
+
+	// Clear Color and Depth Buffers
+	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT );
+
+	// Reset transformations
+	glLoadIdentity();
+	// Set the camera
+	gluLookAt(0.0f, 0.0f, 6.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f);
+	
+	// Render geometry/scene here -------------------------------------
+	//In the render function
+
+	//renderCrate();
+	//renderGrass();
+	//renderBlueHalf();
+	//renderCube();
+	//renderRepeatingQuad();
+	renderFilterQuad();
+
+	// End render geometry --------------------------------------
+
+	// Render text, should be last object rendered.
+	renderTextOutput();
+	
+	// Swap buffers, after all objects are rendered.
+	glutSwapBuffers();
+}
+
+void Scene::initialiseOpenGL()
+{
+	//OpenGL settings
+	glShadeModel(GL_SMOOTH);							// Enable Smooth Shading
+	glClearColor(0.39f, 0.58f, 93.0f, 1.0f);			// Cornflour Blue Background
+	glClearDepth(1.0f);									// Depth Buffer Setup
+	glClearStencil(0);									// Clear stencil buffer
+	glEnable(GL_DEPTH_TEST);							// Enables Depth Testing
+	glDepthFunc(GL_LEQUAL);								// The Type Of Depth Testing To Do
+	glHint(GL_PERSPECTIVE_CORRECTION_HINT, GL_NICEST);	// Really Nice Perspective Calculations
+	glLightModelf(GL_LIGHT_MODEL_LOCAL_VIEWER, 1);
+
+	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);	// Blending function
+}
+
+// Handles the resize of the window. If the window changes size the perspective matrix requires re-calculation to match new window size.
+void Scene::resize(int w, int h) 
+{
+	width = w;
+	height = h;
+	// Prevent a divide by zero, when window is too short
+	// (you cant make a window of zero width).
+	if (h == 0)
+		h = 1;
+
+	float ratio = (float)w / (float)h;
+	fov = 45.0f;
+	nearPlane = 0.1f;
+	farPlane = 100.0f;
+
+	// Use the Projection Matrix
+	glMatrixMode(GL_PROJECTION);
+
+	// Reset Matrix
+	glLoadIdentity();
+
+	// Set the viewport to be the entire window
+	glViewport(0, 0, w, h);
+
+	// Set the correct perspective.
+	gluPerspective(fov, ratio, nearPlane, farPlane);
+
+	// Get Back to the Modelview
+	glMatrixMode(GL_MODELVIEW);
+}
+
+// Calculates FPS
+void Scene::calculateFPS()
+{
+	frame++;
+	time = glutGet(GLUT_ELAPSED_TIME);
+
+	if (time - timebase > 1000) {
+		sprintf_s(fps, "FPS: %4.2f", frame*1000.0 / (time - timebase));
+		timebase = time;
+		frame = 0;
+	}
+}
+
+// Compiles standard output text including FPS and current mouse position.
+void Scene::renderTextOutput()
+{
+	// Render current mouse position and frames per second.
+	sprintf_s(mouseText, "Mouse: %i, %i", input->getMouseX(), input->getMouseY());
+	displayText(-1.f, 0.96f, 1.f, 0.f, 0.f, mouseText);
+	displayText(-1.f, 0.90f, 1.f, 0.f, 0.f, fps);
+}
+
+// Renders text to screen. Must be called last in render function (before swap buffers)
+void Scene::displayText(float x, float y, float r, float g, float b, char* string) {
+	// Get Lenth of string
+	int j = strlen(string);
+
+	// Swap to 2D rendering
+	glMatrixMode(GL_PROJECTION);
+	glLoadIdentity();
+	glOrtho(-1.0, 1.0, -1.0, 1.0, 5, 100);
+	glMatrixMode(GL_MODELVIEW);
+	glLoadIdentity();
+	// Orthographic lookAt (along the z-axis).
+	gluLookAt(0.0f, 0.0f, 10.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f);
+
+	// Set text colour and position.
+	glColor3f(r, g, b);
+	glRasterPos2f(x, y);
+	// Render text.
+	for (int i = 0; i < j; i++) {
+		glutBitmapCharacter(GLUT_BITMAP_HELVETICA_12, string[i]);
+	}
+	// Reset colour to white.
+	glColor3f(1.f, 1.f, 1.f);
+
+	// Swap back to 3D rendering.
+	glMatrixMode(GL_PROJECTION);
+	glLoadIdentity();
+	gluPerspective(fov, ((float)width/(float)height), nearPlane, farPlane);
+	glMatrixMode(GL_MODELVIEW);
+}
+
+void Scene::renderCrate() {
+	glBindTexture(GL_TEXTURE_2D, myTexture);
+	glColor3f(1.0f, 0.5f, 0.5f);
+
+	glBegin(GL_QUADS);
+	glNormal3f(0.0f, 0.0f, 1.0f);
+
+	glTexCoord2f(0.0f, 0.0f);
+	glVertex3f(-0.5f, 0.5f, 0.0f);
+	glTexCoord2f(1.0f, 0.0f);
+	glVertex3f(0.5f, 0.5f, 0.0f);
+	glTexCoord2f(1.0f, 1.0f);
+	glVertex3f(0.5f, -0.5f, 0.0f);
+	glTexCoord2f(0.0f, 1.0f);
+	glVertex3f(-0.5f, -0.5f, 0.0f);
+	glEnd();
+}
+
+void Scene::renderGrass() {
+	glBindTexture(GL_TEXTURE_2D, myTexture2);
+	glColor3f(1.0f, 1.0f, 1.0f);
+
+	glPushMatrix();
+	glTranslatef(2.0f, 0.0f, 0.0f);
+
+	glBegin(GL_TRIANGLES);
+	glNormal3f(0.0f, 0.0f, 1.0f);
+
+	glTexCoord2f(0.0f, 1.0f);
+	glVertex3f(-0.5f, 0.5f, 0.0f);
+	glTexCoord2f(0.0f, 0.0f);
+	glVertex3f(-0.5f, -0.5f, 0.0f);
+	glTexCoord2f(1.0f, 1.0f);
+	glVertex3f(0.5f, 0.5f, 0.0f);
+
+	glTexCoord2f(1.0f, 1.0f);
+	glVertex3f(0.5f, 0.5f, 0.0f);
+	glTexCoord2f(0.0f, 0.0f);
+	glVertex3f(-0.5f, -0.5f, 0.0f);
+	glTexCoord2f(1.0f, 0.0f);
+	glVertex3f(0.5f, -0.5f, 0.0f);
+	glEnd();
+
+	glPopMatrix();
+}
+
+void Scene::renderBlueHalf() {
+	glBindTexture(GL_TEXTURE_2D, blueRedTexture);	
+	glColor3f(1.0f, 1.0f, 1.0f);				
+
+	glPushMatrix();
+	glTranslatef(0.0f, 0.0f, 0.0f);
+	glScalef(1.5f, 1.5f, 1.0f);  
+
+	glBegin(GL_TRIANGLES);
+	glNormal3f(0.0f, 0.0f, 1.0f);
+
+	glTexCoord2f(0.0f, 1.0f);
+	glVertex3f(0.0f, 0.5f, 0.0f);
+
+	glTexCoord2f(0.0f, 0.0f);
+	glVertex3f(-0.5f, -0.5f, 0.0f);
+
+	glTexCoord2f(0.5f, 0.0f);
+	glVertex3f(0.5f, -0.5f, 0.0f);
+
+	glEnd();
+
+	glPopMatrix();
+}
+
+void Scene::renderCube() {
+	glBindTexture(GL_TEXTURE_2D, myTexture);
+
+	glRotatef(angle, 1.f, 0.0f, 0.3f);
+
+	glBegin(GL_QUADS);
+
+	glColor3f(1.0f, 1.0f, 1.0f); 
+	glNormal3f(0.0f, 0.0f, 1.0f);
+	glTexCoord2f(0.0f, 1.0f); glVertex3f(-0.5f, 0.5f, 0.5f);
+	glTexCoord2f(1.0f, 1.0f); glVertex3f(0.5f, 0.5f, 0.5f);
+	glTexCoord2f(1.0f, 0.0f); glVertex3f(0.5f, -0.5f, 0.5f);
+	glTexCoord2f(0.0f, 0.0f); glVertex3f(-0.5f, -0.5f, 0.5f);
+
+	// RIGHT FACE
+	glNormal3f(1.0f, 0.0f, 0.0f);
+	glTexCoord2f(0.0f, 1.0f); glVertex3f(0.5f, 0.5f, 0.5f);
+	glTexCoord2f(1.0f, 1.0f); glVertex3f(0.5f, 0.5f, -0.5f);
+	glTexCoord2f(1.0f, 0.0f); glVertex3f(0.5f, -0.5f, -0.5f);
+	glTexCoord2f(0.0f, 0.0f); glVertex3f(0.5f, -0.5f, 0.5f);
+
+	// BACK FACE
+	glNormal3f(0.0f, 0.0f, -1.0f);
+	glTexCoord2f(0.0f, 1.0f); glVertex3f(0.5f, 0.5f, -0.5f);
+	glTexCoord2f(1.0f, 1.0f); glVertex3f(-0.5f, 0.5f, -0.5f);
+	glTexCoord2f(1.0f, 0.0f); glVertex3f(-0.5f, -0.5f, -0.5f);
+	glTexCoord2f(0.0f, 0.0f); glVertex3f(0.5f, -0.5f, -0.5f);
+
+	// LEFT FACE
+	glNormal3f(-1.0f, 0.0f, 0.0f);
+	glTexCoord2f(0.0f, 1.0f); glVertex3f(-0.5f, 0.5f, -0.5f);
+	glTexCoord2f(1.0f, 1.0f); glVertex3f(-0.5f, 0.5f, 0.5f);
+	glTexCoord2f(1.0f, 0.0f); glVertex3f(-0.5f, -0.5f, 0.5f);
+	glTexCoord2f(0.0f, 0.0f); glVertex3f(-0.5f, -0.5f, -0.5f);
+
+	// TOP FACE
+	glNormal3f(0.0f, 1.0f, 0.0f);
+	glTexCoord2f(0.0f, 1.0f); glVertex3f(-0.5f, 0.5f, -0.5f);
+	glTexCoord2f(1.0f, 1.0f); glVertex3f(0.5f, 0.5f, -0.5f);
+	glTexCoord2f(1.0f, 0.0f); glVertex3f(0.5f, 0.5f, 0.5f);
+	glTexCoord2f(0.0f, 0.0f); glVertex3f(-0.5f, 0.5f, 0.5f);
+
+	// BOTTOM FACE
+	glNormal3f(0.0f, -1.0f, 0.0f);
+	glTexCoord2f(0.0f, 1.0f); glVertex3f(-0.5f, -0.5f, 0.5f);
+	glTexCoord2f(1.0f, 1.0f); glVertex3f(0.5f, -0.5f, 0.5f);
+	glTexCoord2f(1.0f, 0.0f); glVertex3f(0.5f, -0.5f, -0.5f);
+	glTexCoord2f(0.0f, 0.0f); glVertex3f(-0.5f, -0.5f, -0.5f);
+
+	glEnd();
+}
+
+void Scene::renderRepeatingQuad() {
+	glBindTexture(GL_TEXTURE_2D, myTexture2); 
+
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT); 
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT); 
+
+	glBegin(GL_QUADS);
+	glTexCoord2f(0.0f, 0.0f); glVertex3f(-2.0f, -1.0f, 0.0f);
+	glTexCoord2f(3.0f, 0.0f); glVertex3f(2.0f, -1.0f, 0.0f);
+	glTexCoord2f(3.0f, 1.0f); glVertex3f(2.0f, 1.0f, 0.0f);
+	glTexCoord2f(0.0f, 1.0f); glVertex3f(-2.0f, 1.0f, 0.0f);
+	glEnd();
+
+	//glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP);
+}
+
+void Scene::renderFilterQuad() {
+	glBindTexture(GL_TEXTURE_2D, myTexture2); 
+
+	if (filterMode == 0) { 
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+	}
+	else if (filterMode == 1) { 
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+		glTexParameteri(GL_TEXTURE_2D, GL_LINEAR, GL_LINEAR);
+	}
+	else if (filterMode == 2) { 
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+	}
+
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+
+	glPushMatrix();
+
+	glTranslatef(0, -1, -10);
+	glRotatef(90, 1, 0, 0);
+
+	glBegin(GL_QUADS);
+
+	glTexCoord2f(0.0f, 0.0f);   glVertex3f(-50.0f, -50.0f, 0.0f);
+	glTexCoord2f(20.0f, 0.0f);  glVertex3f(50.0f, -50.0f, 0.0f);
+	glTexCoord2f(20.0f, 20.0f); glVertex3f(50.0f, 50.0f, 0.0f);
+	glTexCoord2f(0.0f, 20.0f);  glVertex3f(-50.0f, 50.0f, 0.0f);
+
+	glEnd();
+	glPopMatrix();
+}
